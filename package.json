@@ -18,7 +18,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.0",
-    "jose": "^6.1.2",
     "lucide-react": "^1.14.0",
     "next": "^14.2.0",
     "react": "^18.3.0",

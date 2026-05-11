@@ -27,7 +27,7 @@
 | 图表 | Recharts | 2.x | 数据看板用 |
 | ORM | Drizzle ORM | latest | `drizzle-orm` + `drizzle-kit` |
 | 数据库 | SQLite/libSQL | — | `@libsql/client` 驱动 |
-| 认证 | 自实现 JWT | — | `jose` 库，不用 NextAuth |
+| 认证 | 自实现 JWT | — | Web Crypto HMAC-SHA256，不用 NextAuth |
 | 密码 | bcryptjs | latest | 纯 JS 实现 |
 | 部署 | PM2 + Nginx | — | 腾讯云轻量服务器 (香港) |
 | 包管理 | npm | 11+ | |
@@ -820,7 +820,6 @@ Step 12: PWA + 通知 (可选)
     "react-dom": "^18.3.0",
     "drizzle-orm": "^0.33.0",
     "@libsql/client": "^0.15.0",
-    "jose": "^5.6.0",
     "bcryptjs": "^2.4.3",
     "clsx": "^2.1.0",
     "tailwind-merge": "^2.3.0",
