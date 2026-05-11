@@ -9,7 +9,7 @@
 
 - [x] 项目介绍文档 (`项目介绍.md`)
 - [ ] 项目代码实现（本文档指导的内容）
-- **部署方案**: Cloudflare Pages + D1
+- **部署方案**: 腾讯云轻量服务器 (香港) + PM2 + Nginx
 - **项目路径**: `e:\项目\schedule-pro\`
 
 ---
@@ -19,26 +19,26 @@
 | 层级 | 技术 | 版本 | 说明 |
 |------|------|------|------|
 | 运行时 | Node.js | 20+ | 本地已有 v24 |
-| 框架 | Next.js | 14.x (App Router) | `@cloudflare/next-on-pages` 适配 |
+| 框架 | Next.js | 14.x (App Router) | 标准 Node.js runtime |
 | 语言 | TypeScript | 5.x | 严格模式 |
 | 样式 | TailwindCSS | 3.x | + `tailwind-merge` + `clsx` |
 | UI 组件 | shadcn/ui | latest | 按需安装组件，不要全装 |
 | 图标 | Lucide React | latest | |
 | 图表 | Recharts | 2.x | 数据看板用 |
 | ORM | Drizzle ORM | latest | `drizzle-orm` + `drizzle-kit` |
-| 数据库 | Cloudflare D1 | — | SQLite 兼容 |
+| 数据库 | SQLite/libSQL | — | `@libsql/client` 驱动 |
 | 认证 | 自实现 JWT | — | `jose` 库，不用 NextAuth |
-| 密码 | bcryptjs | latest | 纯 JS 实现，兼容 Edge Runtime |
-| 部署 | Cloudflare Pages | — | `@cloudflare/next-on-pages` |
+| 密码 | bcryptjs | latest | 纯 JS 实现 |
+| 部署 | PM2 + Nginx | — | 腾讯云轻量服务器 (香港) |
 | 包管理 | npm | 11+ | |
 
 ### 为什么不用 Prisma？
 
-Prisma 不支持 Cloudflare D1。Drizzle ORM 原生支持 D1，且类型推导更好。
+Drizzle ORM 更轻量，类型推导更好，原生支持 SQLite/libSQL。
 
 ### 为什么不用 NextAuth？
 
-NextAuth 在 Cloudflare Edge Runtime 上兼容性差。自实现 JWT 更轻量、更可控。
+自实现 JWT 更轻量、更可控，避免引入重依赖。
 
 ---
 
@@ -48,13 +48,12 @@ NextAuth 在 Cloudflare Edge Runtime 上兼容性差。自实现 JWT 更轻量�
 e:\项目\schedule-pro\
 ├── package.json
 ├── next.config.mjs
-├── wrangler.toml              # Cloudflare D1/Pages 配置
 ├── tsconfig.json
 ├── tailwind.config.ts
 ├── postcss.config.mjs
 ├── drizzle.config.ts          # Drizzle ORM 配置
 ├── .gitignore
-├── .dev.vars                  # 本地开发环境变量 (不提交)
+├── .env.local                 # 本地环境变量 (不提交)
 ├── README.md
 ├── 项目介绍.md                 # 比赛用介绍文档
 ├── IMPLEMENTATION.md          # 本文件
@@ -132,7 +131,7 @@ e:\项目\schedule-pro\
     │
     ├── db/
     │   ├── schema.ts          # Drizzle 表定义 (唯一真相源)
-    │   └── index.ts           # D1 数据库连接 helper
+    │   └── index.ts           # SQLite/libSQL 数据库连接 helper
     │
     ├── lib/
     │   ├── auth.ts            # JWT 签发/验证/中间件
@@ -608,125 +607,135 @@ export const config = {
 
 ---
 
-## 8. Cloudflare 配置
+## 8. SQLite + 云服务器配置
 
-### 8.1 wrangler.toml
+### 8.1 本地数据库文件
 
-```toml
-name = "schedule-pro"
-compatibility_date = "2024-09-23"
-compatibility_flags = ["nodejs_compat"]
-pages_build_output_dir = ".vercel/output/static"
+本项目使用 SQLite 文件数据库，默认路径：
 
-[[d1_databases]]
-binding = "DB"
-database_name = "schedule-pro-db"
-database_id = "<创建后填入>"
+```text
+data/schedule-pro.db
 ```
 
-### 8.2 D1 数据库操作
+本地开发和服务器部署都使用同一套 Drizzle schema 与 migration，不再维护 Cloudflare D1 适配层。
 
-```bash
-# 创建数据库
-npx wrangler d1 create schedule-pro-db
+### 8.2 数据库连接
 
-# 应用迁移
-npx wrangler d1 execute schedule-pro-db --local --file=drizzle/0000_initial.sql
+```typescript
+// src/db/index.ts
 
-# 远程执行
-npx wrangler d1 execute schedule-pro-db --remote --file=drizzle/0000_initial.sql
+import { createClient } from '@libsql/client';
+import { drizzle } from 'drizzle-orm/libsql';
+import * as schema from './schema';
+
+const client = createClient({
+  url: process.env.DATABASE_URL ?? 'file:data/schedule-pro.db',
+});
+
+export const db = drizzle(client, { schema });
 ```
 
 ### 8.3 本地开发
 
 ```bash
-# 方法1: 使用 wrangler pages dev (推荐)
-npx @cloudflare/next-on-pages
-npx wrangler pages dev .vercel/output/static --d1 DB=schedule-pro-db
-
-# 方法2: 普通 next dev + 本地 SQLite 模拟 D1
-# 需要条件编译切换数据库连接方式
+npm run dev
+npm run db:generate
+npm run db:migrate
 ```
 
-### 8.4 获取 D1 实例
+### 8.4 服务器运行方式
 
-```typescript
-// src/db/index.ts
+服务器使用标准 Node.js 部署：
 
-import { drizzle } from 'drizzle-orm/d1';
-import * as schema from './schema';
-
-export function getDb(env: { DB: D1Database }) {
-  return drizzle(env.DB, { schema });
-}
-
-// 在 API Route 中使用:
-// Next.js on Cloudflare Pages 通过 getRequestContext() 获取 env
-import { getRequestContext } from '@cloudflare/next-on-pages';
-
-export const runtime = 'edge';
-
-export async function GET() {
-  const { env } = getRequestContext();
-  const db = getDb(env);
-  const users = await db.select().from(schema.users);
-  return Response.json({ ok: true, data: users });
-}
+```bash
+npm install
+npm run build
+npm run db:migrate
+pm2 start npm --name schedule-pro -- start
 ```
+
+Nginx 负责反向代理 `127.0.0.1:3000`，HTTPS 使用 Let's Encrypt 免费证书。
 
 ---
 
-## 9. 部署流程
+## 9. 云服务器部署流程
 
-### 9.1 首次部署
+### 9.1 推荐服务器
+
+| 项目 | 推荐 |
+|------|------|
+| 云厂商 | 腾讯云轻量应用服务器 |
+| 地域 | 香港 |
+| 系统 | Ubuntu 22.04 LTS |
+| 配置 | 2核 2G 起步 |
+| 运行组件 | Node.js 20 + PM2 + Nginx + Certbot |
+
+### 9.2 首次部署
 
 ```bash
-# 1. 安装依赖
+# 1. 拉取代码
+git clone <repo-url> schedule-pro
+cd schedule-pro
+
+# 2. 安装依赖
 npm install
 
-# 2. 登录 Cloudflare
-npx wrangler login
+# 3. 配置环境变量
+cp .env.example .env.local
 
-# 3. 创建 D1 数据库
-npx wrangler d1 create schedule-pro-db
-# 把返回的 database_id 填入 wrangler.toml
+# 4. 初始化数据库
+npm run db:generate
+npm run db:migrate
 
-# 4. 生成迁移
-npx drizzle-kit generate
+# 5. 构建
+npm run build
 
-# 5. 执行迁移 (远程)
-npx wrangler d1 execute schedule-pro-db --remote --file=drizzle/0000_initial.sql
-
-# 6. 构建
-npx @cloudflare/next-on-pages
-
-# 7. 部署
-npx wrangler pages deploy .vercel/output/static --project-name schedule-pro
-
-# 8. 设置环境变量
-npx wrangler pages secret put JWT_SECRET --project-name schedule-pro
+# 6. 启动
+pm2 start npm --name schedule-pro -- start
+pm2 save
 ```
 
-### 9.2 后续更新
+### 9.3 后续更新
 
 ```bash
-git add -A && git commit -m "update"
-npx @cloudflare/next-on-pages
-npx wrangler pages deploy .vercel/output/static --project-name schedule-pro
+git pull
+npm install
+npm run db:migrate
+npm run build
+pm2 restart schedule-pro
 ```
 
-### 9.3 CI/CD (可选)
+### 9.4 Nginx 反向代理
 
-连接 GitHub 仓库到 Cloudflare Pages，每次 push 自动构建部署。
+Nginx 将域名流量转发到 Next.js：
 
-Build command: `npx @cloudflare/next-on-pages`
-Build output directory: `.vercel/output/static`
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+HTTPS 使用 Certbot 自动签发：
+
+```bash
+sudo certbot --nginx -d your-domain.com
+```
 
 ---
 
 ## 10. 初始化数据
 
-首次部署后，需要创建管理员账号。通过 D1 控制台直接执行：
+首次部署后，需要创建管理员账号。推荐实现 `/api/setup` 一次性初始化接口；也可以通过 SQLite CLI 直接执行：
 
 ```sql
 -- 创建管理员 (密码需要先用 bcryptjs 生成 hash)
@@ -742,7 +751,7 @@ INSERT INTO team_members (team_id, user_id, role)
 VALUES (1, 1, 'admin');
 ```
 
-或者实现一个 `/api/setup` 一次性初始化接口（检测数据库为空时自动创建）。
+`/api/setup` 接口应检测 `users` 表为空时才允许创建首个管理员，初始化完成后自动禁用。
 
 ---
 
@@ -756,8 +765,8 @@ Step 1: 项目骨架
   验证: npm run dev 能看到首页
 
 Step 2: 数据库
-  编写 schema.ts + 生成迁移 + 本地 D1 创建表
-  验证: wrangler d1 execute --local 成功
+  编写 schema.ts + 生成迁移 + 本地 SQLite 创建表
+  验证: npm run db:migrate 成功
 
 Step 3: 认证
   实现 login API + JWT + middleware
@@ -792,7 +801,7 @@ Step 10: 换班
   验证: 完整换班流程
 
 Step 11: 部署
-  Cloudflare Pages 部署 + D1 迁移
+  云服务器部署 + SQLite 迁移 + PM2/Nginx
   验证: 公网可访问
 
 Step 12: PWA + 通知 (可选)
@@ -810,6 +819,7 @@ Step 12: PWA + 通知 (可选)
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
     "drizzle-orm": "^0.33.0",
+    "@libsql/client": "^0.15.0",
     "jose": "^5.6.0",
     "bcryptjs": "^2.4.3",
     "clsx": "^2.1.0",
@@ -820,9 +830,6 @@ Step 12: PWA + 通知 (可选)
     "class-variance-authority": "^0.7.0"
   },
   "devDependencies": {
-    "@cloudflare/next-on-pages": "^1.12.0",
-    "@cloudflare/workers-types": "^4.20240614.0",
-    "wrangler": "^3.60.0",
     "drizzle-kit": "^0.24.0",
     "typescript": "^5.5.0",
     "tailwindcss": "^3.4.0",
@@ -845,12 +852,15 @@ Step 12: PWA + 通知 (可选)
 | 变量名 | 说明 | 示例 |
 |--------|------|------|
 | `JWT_SECRET` | JWT 签名密钥 (至少 32 字符) | `my-super-secret-key-change-me-in-production` |
-| `DB` | D1 数据库绑定 (wrangler 自动注入) | — |
+| `DATABASE_URL` | SQLite/libSQL 数据库 URL | `file:data/schedule-pro.db` |
+| `DATABASE_PATH` | SQLite 数据库文件路径 | `data/schedule-pro.db` |
 
-本地开发在 `.dev.vars` 文件中设置：
+本地开发在 `.env.local` 文件中设置：
 
 ```
 JWT_SECRET=local-dev-secret-32chars-minimum!!
+DATABASE_URL=file:data/schedule-pro.db
+DATABASE_PATH=data/schedule-pro.db
 ```
 
 ---
