@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { CalendarCheck, LogOut, Save, Settings, Users } from 'lucide-react'
+import { CalendarCheck, CheckCircle2, LogOut, Save, Settings, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -34,6 +34,21 @@ type ScheduleTemplate = {
   name: string
   daysConfig: DayConfig[]
   periodsConfig: PeriodConfig[]
+}
+
+type Schedule = {
+  id: number
+  status: 'draft' | 'published' | 'confirmed'
+  weekYear: string
+}
+
+type CheckinSlot = {
+  id: number
+  dayIndex: number
+  periodIndex: number
+  userId: number | null
+  displayName: string | null
+  checkedAt: string | null
 }
 
 type Preference = 1 | 2 | 3
@@ -90,10 +105,13 @@ export default function DashboardPage() {
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
   const [weekYear, setWeekYear] = useState(getDefaultWeekYear)
   const [preferences, setPreferences] = useState<Record<string, Preference>>({})
+  const [checkinSchedule, setCheckinSchedule] = useState<Schedule | null>(null)
+  const [mySlots, setMySlots] = useState<CheckinSlot[]>([])
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [checkingSlotId, setCheckingSlotId] = useState<number | null>(null)
 
   const selectedTemplate = templates.find((template) => String(template.id) === selectedTemplateId) ?? null
 
@@ -165,6 +183,39 @@ export default function DashboardPage() {
     loadAvailability()
   }, [selectedTemplate, weekYear])
 
+  useEffect(() => {
+    async function loadMySchedule() {
+      if (!selectedTemplate || !user) {
+        setCheckinSchedule(null)
+        setMySlots([])
+        return
+      }
+
+      const scheduleResponse = await fetch(`/api/schedule?templateId=${selectedTemplate.id}&weekYear=${weekYear}`)
+      const scheduleResult = await scheduleResponse.json()
+
+      if (!scheduleResponse.ok || !scheduleResult.ok || !scheduleResult.data.schedule) {
+        setCheckinSchedule(null)
+        setMySlots([])
+        return
+      }
+
+      const checkinResponse = await fetch(`/api/checkin?scheduleId=${scheduleResult.data.schedule.id}`)
+      const checkinResult = await checkinResponse.json()
+
+      if (!checkinResponse.ok || !checkinResult.ok) {
+        setCheckinSchedule(scheduleResult.data.schedule)
+        setMySlots([])
+        return
+      }
+
+      setCheckinSchedule(scheduleResult.data.schedule)
+      setMySlots(checkinResult.data.slots.filter((slot: CheckinSlot) => slot.userId === user.id))
+    }
+
+    loadMySchedule()
+  }, [selectedTemplate, user, weekYear])
+
   async function logout() {
     await fetch('/api/auth/logout', { method: 'POST' })
     router.replace('/login')
@@ -221,6 +272,35 @@ export default function DashboardPage() {
     }
   }
 
+  async function checkIn(slotId: number) {
+    setCheckingSlotId(slotId)
+    setError('')
+    setMessage('')
+
+    try {
+      const response = await fetch('/api/checkin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slotId }),
+      })
+      const result = await response.json()
+
+      if (!response.ok || !result.ok) {
+        setError(result.error ?? '打卡失败')
+        return
+      }
+
+      setMySlots((previous) => previous.map((slot) => (
+        slot.id === slotId ? { ...slot, checkedAt: result.data.checkin.checkedAt } : slot
+      )))
+      setMessage(result.data.alreadyChecked ? '该时段已经打过卡' : '打卡成功')
+    } catch {
+      setError('网络异常，请稍后重试')
+    } finally {
+      setCheckingSlotId(null)
+    }
+  }
+
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
@@ -244,12 +324,20 @@ export default function DashboardPage() {
           </div>
           <div className="flex items-center gap-2">
             {user?.role !== 'member' ? (
-              <Button variant="outline" asChild>
-                <Link href="/admin/templates">
-                  <Settings className="mr-2 h-4 w-4" />
-                  管理
-                </Link>
-              </Button>
+              <>
+                <Button variant="outline" asChild>
+                  <Link href="/admin/templates">
+                    <Settings className="mr-2 h-4 w-4" />
+                    模板
+                  </Link>
+                </Button>
+                <Button variant="outline" asChild>
+                  <Link href="/admin/schedule">排班</Link>
+                </Button>
+                <Button variant="outline" asChild>
+                  <Link href="/admin/stats">统计</Link>
+                </Button>
+              </>
             ) : null}
             <Button variant="outline" onClick={logout}>
               <LogOut className="mr-2 h-4 w-4" />
@@ -404,6 +492,53 @@ export default function DashboardPage() {
                 <span>不方便：尽量避开</span>
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        <Card className="md:col-start-3">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5" />
+              <CardTitle>我的排班</CardTitle>
+            </div>
+            <CardDescription>
+              {checkinSchedule ? `${weekYear} · ${checkinSchedule.status}` : '当前周次还没有确认排班。'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {mySlots.length === 0 ? (
+              <p className="text-sm text-muted-foreground">本周暂无你的排班。</p>
+            ) : (
+              <div className="space-y-3">
+                {mySlots.map((slot) => {
+                  const day = selectedTemplate?.daysConfig.find((item) => item.index === slot.dayIndex)
+                  const period = selectedTemplate?.periodsConfig.find((item) => item.index === slot.periodIndex)
+
+                  return (
+                    <div className="rounded-lg border bg-background p-3 text-sm" key={slot.id}>
+                      <div className="font-medium">{day?.label ?? `第 ${slot.dayIndex + 1} 天`} · {period?.label ?? `时段 ${slot.periodIndex + 1}`}</div>
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {period ? `${period.startTime}-${period.endTime}` : '时间待配置'}
+                      </div>
+                      {slot.checkedAt ? (
+                        <div className="mt-3 rounded-md bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700">
+                          已打卡：{slot.checkedAt}
+                        </div>
+                      ) : (
+                        <Button
+                          className="mt-3 w-full"
+                          size="sm"
+                          onClick={() => checkIn(slot.id)}
+                          disabled={checkingSlotId === slot.id || checkinSchedule?.status !== 'confirmed'}
+                        >
+                          {checkingSlotId === slot.id ? '打卡中...' : '打卡'}
+                        </Button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
       </section>
