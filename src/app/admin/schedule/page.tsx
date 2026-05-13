@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarCog, CheckCircle2, RefreshCcw, Wand2 } from 'lucide-react'
+import { CalendarCog, CheckCircle2, Download, RefreshCcw, Wand2 } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import Shell from '@/components/layout/shell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -58,7 +60,11 @@ function getSlotKey(dayIndex: number, periodIndex: number) {
   return `${dayIndex}:${periodIndex}`
 }
 
+type ShellUser = { id: number; username: string; displayName: string; role: 'super_admin' | 'admin' | 'member' }
+
 export default function AdminSchedulePage() {
+  const router = useRouter()
+  const [user, setUser] = useState<ShellUser | null>(null)
   const [templates, setTemplates] = useState<ScheduleTemplate[]>([])
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
   const [weekYear, setWeekYear] = useState(getDefaultWeekYear)
@@ -114,12 +120,16 @@ export default function AdminSchedulePage() {
   useEffect(() => {
     async function loadInitialData() {
       setLoading(true)
+      const meRes = await fetch('/api/auth/me')
+      const me = await meRes.json()
+      if (!me.ok) { router.replace('/login'); return }
+      setUser(me.data.user)
       await loadTemplates()
       setLoading(false)
     }
 
     loadInitialData()
-  }, [])
+  }, [router])
 
   useEffect(() => {
     loadSchedule()
@@ -188,16 +198,21 @@ export default function AdminSchedulePage() {
     }
   }
 
+  if (!user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/40">
+        <p className="text-sm text-muted-foreground">正在加载...</p>
+      </div>
+    )
+  }
+
   return (
-    <main className="min-h-screen bg-muted/40 px-4 py-8">
+    <Shell user={user}>
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-              <CalendarCog className="h-6 w-6" />
-              排班生成
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">根据成员空闲状态和历史次数自动生成排班。</p>
+            <h2 className="text-lg font-semibold">排班生成</h2>
+            <p className="text-sm text-muted-foreground">根据成员空闲状态和历史次数自动生成排班。</p>
           </div>
           <Button variant="outline" onClick={() => loadSchedule()} disabled={loading}>
             <RefreshCcw className="mr-2 h-4 w-4" />
@@ -249,6 +264,14 @@ export default function AdminSchedulePage() {
                 <CheckCircle2 className="mr-2 h-4 w-4" />
                 {confirming ? '确认中...' : '确认排班'}
               </Button>
+              {schedule ? (
+                <Button variant="outline" asChild>
+                  <a href={`/api/schedule/export?scheduleId=${schedule.id}`} download>
+                    <Download className="mr-2 h-4 w-4" />
+                    导出 CSV
+                  </a>
+                </Button>
+              ) : null}
             </div>
           </CardContent>
         </Card>
@@ -305,6 +328,6 @@ export default function AdminSchedulePage() {
           </CardContent>
         </Card>
       </div>
-    </main>
+    </Shell>
   )
 }

@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, CalendarCheck, CheckCircle2, LogOut, Save, Settings, Users } from 'lucide-react'
+import { CheckCircle2, Save, Users } from 'lucide-react'
+import Shell from '@/components/layout/shell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -216,12 +216,6 @@ export default function DashboardPage() {
     loadMySchedule()
   }, [selectedTemplate, user, weekYear])
 
-  async function logout() {
-    await fetch('/api/auth/logout', { method: 'POST' })
-    router.replace('/login')
-    router.refresh()
-  }
-
   function cyclePreference(dayIndex: number, periodIndex: number) {
     const key = getSlotKey(dayIndex, periodIndex)
     const current = preferences[key] ?? 3
@@ -303,57 +297,19 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
+      <div className="flex min-h-screen items-center justify-center bg-muted/40">
         <p className="text-sm text-muted-foreground">正在加载工作台...</p>
-      </main>
+      </div>
     )
   }
 
-  return (
-    <main className="min-h-screen bg-muted/40">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <CalendarCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="font-semibold">SmartRoster</h1>
-              <p className="text-sm text-muted-foreground">智能排班协作平台</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {user?.role !== 'member' ? (
-              <>
-                <Button variant="outline" asChild>
-                  <Link href="/admin/templates">
-                    <Settings className="mr-2 h-4 w-4" />
-                    模板
-                  </Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link href="/admin/schedule">排班</Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link href="/admin/stats">统计</Link>
-                </Button>
-              </>
-            ) : null}
-            <Button variant="outline" asChild>
-              <Link href="/dashboard/swap">
-                <ArrowLeftRight className="mr-2 h-4 w-4" />
-                换班
-              </Link>
-            </Button>
-            <Button variant="outline" onClick={logout}>
-              <LogOut className="mr-2 h-4 w-4" />
-              退出登录
-            </Button>
-          </div>
-        </div>
-      </header>
+  if (!user) {
+    return null
+  }
 
-      <section className="mx-auto grid max-w-6xl gap-4 px-4 py-8 md:grid-cols-3">
+  return (
+    <Shell user={user}>
+      <div className="grid gap-4 md:grid-cols-3">
         <Card className="md:col-span-2">
           <CardHeader>
             <CardTitle>欢迎，{user?.displayName}</CardTitle>
@@ -548,7 +504,7 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
-      </section>
-    </main>
+      </div>
+    </Shell>
   )
 }

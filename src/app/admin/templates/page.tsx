@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, Plus, RefreshCcw, Trash2 } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import Shell from '@/components/layout/shell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -47,7 +49,11 @@ const DEFAULT_PERIODS: PeriodConfig[] = [
   { index: 6, label: '晚自习', startTime: '19:00', endTime: '21:00' },
 ]
 
+type ShellUser = { id: number; username: string; displayName: string; role: 'super_admin' | 'admin' | 'member' }
+
 export default function AdminTemplatesPage() {
+  const router = useRouter()
+  const [user, setUser] = useState<ShellUser | null>(null)
   const [templates, setTemplates] = useState<ScheduleTemplate[]>([])
   const [name, setName] = useState('日常值班')
   const [algorithm, setAlgorithm] = useState('balanced')
@@ -83,8 +89,15 @@ export default function AdminTemplatesPage() {
   }
 
   useEffect(() => {
-    loadTemplates()
-  }, [])
+    async function init() {
+      const meRes = await fetch('/api/auth/me')
+      const me = await meRes.json()
+      if (!me.ok) { router.replace('/login'); return }
+      setUser(me.data.user)
+      loadTemplates()
+    }
+    init()
+  }, [router])
 
   function parseDays() {
     return daysText
@@ -171,16 +184,21 @@ export default function AdminTemplatesPage() {
     await loadTemplates()
   }
 
+  if (!user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/40">
+        <p className="text-sm text-muted-foreground">正在加载...</p>
+      </div>
+    )
+  }
+
   return (
-    <main className="min-h-screen bg-muted/40 px-4 py-8">
+    <Shell user={user}>
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-              <CalendarDays className="h-6 w-6" />
-              排班模板
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">配置每周排班的天数、时段和基础约束。</p>
+            <h2 className="text-lg font-semibold">排班模板</h2>
+            <p className="text-sm text-muted-foreground">配置每周排班的天数、时段和基础约束。</p>
           </div>
           <Button variant="outline" onClick={loadTemplates} disabled={loading}>
             <RefreshCcw className="mr-2 h-4 w-4" />
@@ -294,6 +312,6 @@ export default function AdminTemplatesPage() {
           </Card>
         </div>
       </div>
-    </main>
+    </Shell>
   )
 }

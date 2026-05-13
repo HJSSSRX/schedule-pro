@@ -1,7 +1,9 @@
 'use client'
 
 import { FormEvent, useEffect, useState } from 'react'
-import { Plus, RefreshCcw, Trash2, Users } from 'lucide-react'
+import { Plus, RefreshCcw, Trash2 } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import Shell from '@/components/layout/shell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -16,7 +18,11 @@ type Member = {
   joinedAt?: string
 }
 
+type ShellUser = { id: number; username: string; displayName: string; role: 'super_admin' | 'admin' | 'member' }
+
 export default function AdminUsersPage() {
+  const router = useRouter()
+  const [user, setUser] = useState<ShellUser | null>(null)
   const [members, setMembers] = useState<Member[]>([])
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -48,8 +54,15 @@ export default function AdminUsersPage() {
   }
 
   useEffect(() => {
-    loadMembers()
-  }, [])
+    async function init() {
+      const meRes = await fetch('/api/auth/me')
+      const me = await meRes.json()
+      if (!me.ok) { router.replace('/login'); return }
+      setUser(me.data.user)
+      loadMembers()
+    }
+    init()
+  }, [router])
 
   async function createMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -97,16 +110,21 @@ export default function AdminUsersPage() {
     await loadMembers()
   }
 
+  if (!user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/40">
+        <p className="text-sm text-muted-foreground">正在加载...</p>
+      </div>
+    )
+  }
+
   return (
-    <main className="min-h-screen bg-muted/40 px-4 py-8">
+    <Shell user={user}>
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-              <Users className="h-6 w-6" />
-              成员管理
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">添加、查看和删除团队成员。</p>
+            <h2 className="text-lg font-semibold">成员管理</h2>
+            <p className="text-sm text-muted-foreground">添加、查看和删除团队成员。</p>
           </div>
           <Button variant="outline" onClick={loadMembers} disabled={loading}>
             <RefreshCcw className="mr-2 h-4 w-4" />
@@ -207,6 +225,6 @@ export default function AdminUsersPage() {
           </Card>
         </div>
       </div>
-    </main>
+    </Shell>
   )
 }

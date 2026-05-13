@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, Check, Clock, Loader2, LogOut, RefreshCw, X } from 'lucide-react'
+import { ArrowLeftRight, Check, Loader2, RefreshCw, X } from 'lucide-react'
+import Shell from '@/components/layout/shell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
@@ -226,35 +226,28 @@ export default function SwapPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-muted/40">
+      <div className="flex min-h-screen items-center justify-center bg-muted/40">
         <p className="text-sm text-muted-foreground">正在加载...</p>
-      </main>
+      </div>
     )
   }
 
-  return (
-    <main className="min-h-screen bg-muted/40">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <div className="flex items-center gap-3">
-            <ArrowLeftRight className="h-6 w-6" />
-            <div>
-              <h1 className="font-semibold">换班管理</h1>
-              <p className="text-sm text-muted-foreground">发起和查看换班请求</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" asChild>
-              <Link href="/dashboard">返回工作台</Link>
-            </Button>
-            <Button size="sm" variant="outline" onClick={loadSlotsAndSwaps}>
-              <RefreshCw className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      </header>
+  if (!user) {
+    return null
+  }
 
-      <section className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+  return (
+    <Shell user={user}>
+      <div className="mx-auto max-w-6xl space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">换班管理</h2>
+            <p className="text-sm text-muted-foreground">发起和查看换班请求</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={loadSlotsAndSwaps}>
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+        </div>
         {error ? (
           <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {error}
@@ -438,8 +431,8 @@ export default function SwapPage() {
             </CardContent>
           </Card>
         ) : null}
-      </section>
-    </main>
+      </div>
+    </Shell>
   )
 }
 
