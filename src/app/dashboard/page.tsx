@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { CalendarCheck, CheckCircle2, LogOut, Save, Settings, Users } from 'lucide-react'
+import { ArrowLeftRight, CalendarCheck, CheckCircle2, LogOut, Save, Settings, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -339,6 +339,12 @@ export default function DashboardPage() {
                 </Button>
               </>
             ) : null}
+            <Button variant="outline" asChild>
+              <Link href="/dashboard/swap">
+                <ArrowLeftRight className="mr-2 h-4 w-4" />
+                换班
+              </Link>
+            </Button>
             <Button variant="outline" onClick={logout}>
               <LogOut className="mr-2 h-4 w-4" />
               退出登录
@@ -471,12 +477,13 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <ul className="space-y-2 text-sm text-muted-foreground">
-              <li>✅ 项目骨架</li>
-              <li>✅ 数据库 Schema</li>
-              <li>✅ 认证 API</li>
+              <li>✅ 认证与登录</li>
               <li>✅ 成员管理</li>
               <li>✅ 模板管理</li>
-              <li>⏳ 空闲填报</li>
+              <li>✅ 空闲填报</li>
+              <li>✅ 排班生成</li>
+              <li>✅ 打卡统计</li>
+              <li>✅ 换班功能</li>
             </ul>
             <div className="mt-6 space-y-2 text-sm">
               <div className="flex items-center gap-2">
