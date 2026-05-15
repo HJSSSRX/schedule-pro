@@ -107,7 +107,7 @@ export async function POST(request: Request) {
   response.cookies.set(AUTH_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: (request.headers.get('x-forwarded-proto') ?? 'http') === 'https',
     path: '/',
     maxAge: 60 * 60 * 24 * 7,
   })
@@ -115,7 +115,7 @@ export async function POST(request: Request) {
   response.cookies.set('current_team_id', String(team.id), {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: (request.headers.get('x-forwarded-proto') ?? 'http') === 'https',
     path: '/',
     maxAge: 60 * 60 * 24 * 365,
   })

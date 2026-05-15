@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run *)",
+      "Bash(curl *)",
+      "Bash(python3 -m json.tool)",
+      "Bash(taskkill -f -im node.exe)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "WebSearch",
+      "Bash(git remote *)",
+      "Bash(git push *)",
+      "Bash(ssh *)",
+      "Bash(ssh-keygen -t ed25519 -N \"\" -f ~/.ssh/id_ed25519 -q)",
+      "Read(//c/Users/44116/.ssh/**)",
+      "Bash(timeout 5 bash -c 'echo > /dev/tcp/47.242.143.152/80')"
+    ]
+  }
+}
